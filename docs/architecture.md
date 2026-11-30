@@ -1,0 +1,173 @@
+# Software Architecture
+
+## 1. Database
+
+StundenplanB uses SQLite to store user-specific timetables and subject preferences.
+
+The database is automatically created at `data/stundenplanb.db` using Python's built-in `sqlite3` module. No external database server is required.
+
+### Database Structure
+
+| Table | Description |
+|---|---|
+| `users` | Stores user IDs and usernames. |
+| `subjects` | Stores the imported subjects of each user. |
+| `lessons` | Stores scheduled lessons and examinations. |
+| `subject_preferences` | Stores personal subject ratings and catch-up options. |
+
+All personal data is associated with a `user_id`. Different users can have different preferences for the same subject.
+
+## 2. Shared Data Models
+
+The shared data models are defined in `src/models.py`.
+
+### Lesson
+
+Represents an imported calendar event.
+
+| Attribute | Type | Description |
+|---|---|---|
+| `event_id` | `str` | Unique calendar event identifier. |
+| `subject_id` | `str` | Stable subject identifier. |
+| `subject_name` | `str` | Display name of the subject. |
+| `start` | `datetime` | Start time. |
+| `end` | `datetime` | End time. |
+| `is_exam` | `bool` | Indicates whether the event is an examination. |
+| `location` | `str` | Optional location. |
+| `description` | `str` | Optional additional information. |
+
+### SubjectPreferences
+
+Represents the personal preferences of a user for a subject.
+
+| Attribute | Type | Description |
+|---|---|---|
+| `subject_id` | `str` | Identifier of the subject. |
+| `importance` | `int \| None` | Importance rating from 1 to 5. |
+| `recorded` | `bool \| None` | Whether lessons are recorded. |
+| `can_catch_up` | `bool \| None` | Whether lessons can be made up in another way. |
+
+Preferences are initially set to `None`, indicating that the user has not configured them yet.
+
+## 3. Calendar Import Interface
+
+The calendar import module should convert ICS calendar events into `Lesson` objects.
+
+| ICS property | Lesson attribute |
+|---|---|
+| `UID` | `event_id` |
+| `SUMMARY` | `subject_name` |
+| `DTSTART` | `start` |
+| `DTEND` | `end` |
+| `LOCATION` | `location` |
+| `DESCRIPTION` | `description` |
+
+Subject IDs should be generated dynamically from the subject name:
+
+```python
+subject_id = " ".join(subject_name.split()).casefold()
+```
+
+For FHGR examinations, the prefix `Prüfung: ` should be removed from the subject name and `is_exam` should be set to `True`.
+
+Datetime values should include timezone information.
+
+No subjects are hardcoded. New subjects are automatically added to the database when lessons are saved.
+
+## 4. Database Interface
+
+All database functions are implemented in `src/database.py`.
+
+| Function | Return type | Description |
+|---|---|---|
+| `init_database()` | `None` | Initializes the database. |
+| `create_user(username)` | `int` | Creates a user and returns the user ID. |
+| `save_lessons(user_id, lessons)` | `None` | Stores lessons and creates missing subjects and preferences. |
+| `get_lessons(user_id)` | `list[Lesson]` | Returns all stored lessons of a user. |
+| `get_subjects(user_id)` | `dict[str, str]` | Returns subject IDs and display names. |
+| `get_subject_preferences(user_id)` | `list[SubjectPreferences]` | Returns personal subject preferences. |
+| `update_subject_preferences(user_id, preferences)` | `None` | Updates the preferences of a subject. |
+
+All functions accept an optional `path` parameter to use a different database, for example during testing.
+
+Existing subject preferences are preserved when lessons are imported again.
+
+### Usage Example
+
+```python
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo
+
+from database import (
+    create_user,
+    get_lessons,
+    get_subjects,
+    get_subject_preferences,
+    init_database,
+    save_lessons,
+    update_subject_preferences,
+)
+from models import Lesson, SubjectPreferences
+
+with TemporaryDirectory() as directory:
+    db_path = Path(directory) / "example.db"
+    init_database(db_path)
+
+    user_id = create_user("Student", db_path)
+
+    lesson = Lesson(
+        event_id="example_1",
+        subject_id="dynamik",
+        subject_name="Dynamik",
+        start=datetime(
+            2026, 12, 1, 8, 15,
+            tzinfo=ZoneInfo("Europe/Zurich"),
+        ),
+        end=datetime(
+            2026, 12, 1, 9, 45,
+            tzinfo=ZoneInfo("Europe/Zurich"),
+        ),
+    )
+
+    save_lessons(user_id, [lesson], db_path)
+
+    preferences = SubjectPreferences(
+        subject_id="dynamik",
+        importance=5,
+        recorded=True,
+        can_catch_up=False,
+    )
+
+    update_subject_preferences(
+        user_id, preferences, db_path
+    )
+
+    lessons = get_lessons(user_id, db_path)
+    subjects = get_subjects(user_id, db_path)
+    preferences = get_subject_preferences(
+        user_id, db_path
+    )
+```
+
+This example uses a temporary database and does not modify the actual application database.
+
+## 5. Module Integration
+
+- **Calendar module:** Imports calendar events and provides `Lesson` objects.
+- **Database module:** Stores and retrieves timetables and personal preferences.
+- **User interface:** Displays subjects and allows users to configure their preferences.
+- **Weather module:** Provides weather forecasts and snow conditions.
+- **Recommendation engine:** Evaluates weather conditions, missed lessons and personal subject preferences.
+- **Main application:** Connects the individual modules.
+
+## 6. Persistence and Limitations
+
+The database file and personal ICS files must not be committed to Git or included in Docker images.
+
+When running the application in Docker, a persistent volume should be mounted at `/app/data`.
+
+User authentication, authorization and complete calendar synchronization are not yet implemented.
+
+The scoring rules for subject importance and catch-up options must still be agreed upon with the recommendation engine developer.

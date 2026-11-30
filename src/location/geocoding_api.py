@@ -17,9 +17,7 @@ class GeocodingAPI:
         """Initialize the Geocoding API client."""
         self.timeout = timeout
 
-    def get_coordinates(
-        self, location_name: str
-    ) -> dict[str, str | float | None] | None:
+    def get_coordinates(self, location_name: str) -> dict[str, str | float | None] | None:
         """Retrieve geographic coordinates for a given location name."""
         params: dict[str, str | int] = {
             "name": location_name,

@@ -122,11 +122,19 @@ with TemporaryDirectory() as directory:
         subject_id="dynamik",
         subject_name="Dynamik",
         start=datetime(
-            2026, 12, 1, 8, 15,
+            2026,
+            12,
+            1,
+            8,
+            15,
             tzinfo=ZoneInfo("Europe/Zurich"),
         ),
         end=datetime(
-            2026, 12, 1, 9, 45,
+            2026,
+            12,
+            1,
+            9,
+            45,
             tzinfo=ZoneInfo("Europe/Zurich"),
         ),
     )
@@ -140,15 +148,11 @@ with TemporaryDirectory() as directory:
         can_catch_up=False,
     )
 
-    update_subject_preferences(
-        user_id, preferences, db_path
-    )
+    update_subject_preferences(user_id, preferences, db_path)
 
     lessons = get_lessons(user_id, db_path)
     subjects = get_subjects(user_id, db_path)
-    preferences = get_subject_preferences(
-        user_id, db_path
-    )
+    preferences = get_subject_preferences(user_id, db_path)
 ```
 
 This example uses a temporary database and does not modify the actual application database.

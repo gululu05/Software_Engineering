@@ -37,6 +37,6 @@ class Recommendation:
 
     score: float
     label: str
-    snow_score: float
+    ski_conditions_score: float
     academic_cost: float
     reasons: list[str] = field(default_factory=list)
